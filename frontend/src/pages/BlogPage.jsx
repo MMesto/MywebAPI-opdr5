@@ -19,7 +19,7 @@ export default function BlogPage() {
     setBlogposts(data);
     setStatus(data.length > 0 ? "success" : "empty");
   }
-
+// project ophalen 
   useEffect(() => {
     const controller = new AbortController();
     loadBlogposts(controller.signal).catch((err) => {

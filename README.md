@@ -111,12 +111,17 @@ npm run build
 
 Uitvoer `dotnet test`:
 ```
-(plak hier je uitvoer)
+Passed!  - Failed:     0, Passed:    51, Skipped:     0, Total:    51, Duration: 3 s - MywebAPI.Tests.dll (net10.0)
 ```
 
 Uitvoer `npm run build`:
 ```
-(plak hier je uitvoer)
+vite v8.3.8 building client environment for production...
+✓ 107 modules transformed.
+dist/index.html                   0.47 kB │ gzip:  0.31 kB
+dist/assets/index-BA52UR6Q.css    3.91 kB │ gzip:  1.21 kB
+dist/assets/index-BnGLneJD.js   273.52 kB │ gzip: 85.18 kB
+✓ built in 519ms
 ```
 
 ## Endpoints
