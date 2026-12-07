@@ -1,0 +1,119 @@
+name: Portfolio CI en CD
+
+on:
+  pull_request:
+    branches: [opd-6]
+  push:
+    branches: [opd-6]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# nooit twee publicaties tegelijk naar Azure
+concurrency:
+  group: portfolio-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TEST_PROJECT: MywebAPI.Tests/MywebAPI.Tests.csproj
+
+jobs:
+  # 1. controleren: bestaande xUnit-tests en de React-productiebuild
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Bestaande xUnit-tests
+        run: dotnet test "$TEST_PROJECT" -c Release
+      - name: React-build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  # 2. publiceren: alleen als verify geslaagd is (needs), alleen vanaf branch opd-6
+  publish:
+    needs: verify
+    # zet deze repositoryvariabele pas op true als Azure ingericht is (README stap 6)
+    if: vars.ENABLE_AZURE_DEPLOYMENT == 'true' && github.ref == 'refs/heads/opd-6' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: azure
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Aanmelden bij ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: az acr login --name "$ACR_NAME"
+      - uses: docker/setup-buildx-action@v4
+      - name: API-image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: MywebAPI/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ vars.ACR_LOGIN_SERVER }}/portfolio-api:${{ github.sha }}
+      - name: React-image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ vars.ACR_LOGIN_SERVER }}/portfolio-web:${{ github.sha }}
+
+  # 3. Azure bijwerken met de nieuwe images (migraties doe ik eenmalig handmatig, zie README)
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: azure
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RESOURCE_GROUP: ${{ vars.RESOURCE_GROUP }}
+      API_APP: ${{ vars.API_APP }}
+      WEB_APP: ${{ vars.WEB_APP }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Nieuwe API-versie
+        run: |
+          az containerapp ingress enable -g "$RESOURCE_GROUP" -n "$API_APP" \
+            --type internal --target-port 8080 --transport auto --output none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$API_APP" \
+            --image "$ACR_LOGIN_SERVER/portfolio-api:$GITHUB_SHA" --output none
+      - name: Nieuwe frontend-versie
+        run: |
+          set -euo pipefail
+          API_HOST=$(az containerapp show -g "$RESOURCE_GROUP" -n "$API_APP" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          az containerapp ingress enable -g "$RESOURCE_GROUP" -n "$WEB_APP" \
+            --type external --target-port 8080 --transport auto --output none
+          az containerapp update -g "$RESOURCE_GROUP" -n "$WEB_APP" \
+            --image "$ACR_LOGIN_SERVER/portfolio-web:$GITHUB_SHA" \
+            --set-env-vars "API_ORIGIN=https://$API_HOST" --output none
+      - name: URL in de workflow tonen
+        run: |
+          WEB_HOST=$(az containerapp show -g "$RESOURCE_GROUP" -n "$WEB_APP" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          printf 'Website: https://%s\n' "$WEB_HOST" >> "$GITHUB_STEP_SUMMARY"
