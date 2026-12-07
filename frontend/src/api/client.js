@@ -23,6 +23,20 @@ export async function apiRequest(path, { body, ...options } = {}) {
     request.body = JSON.stringify(body);
   }
 
+  // Schrijven (POST, PUT, DELETE) eerst een vers CSRF-token ophalen en meesturen.
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method !== "GET") {
+    const csrf = await fetch("/api/security/csrf", {
+      credentials: "include",
+      cache: "no-store",
+      signal: options.signal
+    });
+    if (!csrf.ok) {
+      throw new ApiError("Beveiligingstoken ophalen is mislukt.", csrf.status);
+    }
+    request.headers["X-CSRF-TOKEN"] = (await csrf.json()).token;
+  }
+
   const result = await fetch(`/api${path}`, request);
 
   if (!result.ok) {
