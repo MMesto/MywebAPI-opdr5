@@ -1,125 +1,123 @@
-# MywebAPI – beveiligd en getest (WPFW opdracht 4)
+# Portfolio – React-frontend + API (WPFW opdracht 5)
 
-Dit is de backend van mijn portfoliosite. In opdracht 3 kon iedereen projecten en blogposts aanmaken, wijzigen en verwijderen. In opdracht 4 heb ik daar **gebruikers met rollen** aan toegevoegd: lezen mag iedereen, maar schrijven mag alleen een **Editor** of **Admin**. Daarnaast heb ik een **xUnit-testproject** gemaakt.
+Dit is mijn portfoliosite als **Single-Page Application**. In opdracht 1 en 2 waren het losse HTML-pagina's. Nu is het één React-app die de projecten en blogposts ophaalt uit mijn eigen **ASP.NET Core API** (opdracht 3 en 4) met **SQL Server**. Iedereen kan lezen. Een **Editor** of **Admin** kan na het inloggen projecten en blogposts toevoegen, wijzigen en verwijderen.
 
 ## Waarmee is het gebouwd?
 
-- **.NET 10** en **ASP.NET Core Web API** met controllers
-- **SQL Server Express** + **Entity Framework Core**
-- **ASP.NET Core Identity** voor gebruikers, wachtwoorden, rollen en het inlogcookie
-- **xUnit** + EF Core **InMemory** voor de tests
-- **Swagger UI** om de API te testen
+- **Frontend:** React 19, Vite en React Router (JavaScript)
+- **Backend:** .NET 10, ASP.NET Core Web API met controllers, Entity Framework Core
+- **Database:** SQL Server Express
+- **Inloggen:** ASP.NET Core Identity met een cookie, rollen Gast / Editor / Admin
+- **Tests:** xUnit + EF Core InMemory
 
 ## Hoe zit het in elkaar?
 
 ```
-MywebAPI-opdr4
- ├─ MywebAPI.slnx          → de solution (API + tests)
- ├─ MywebAPI/              → de API
- │   ├─ Auth/              → namen van de rollen en de policy
- │   ├─ Controllers/       → Projects, Blogposts en Auth (register/login/logout)
- │   ├─ Services/          → de logica
- │   ├─ Data/              → DbContext, entiteiten, migraties en de seeder
- │   ├─ Dtos/              → wat de API ontvangt en terugstuurt
- │   └─ Program.cs
- └─ MywebAPI.Tests/        → de xUnit-tests
+MywebAPI-opdr5
+ ├─ MywebAPI.slnx            → de solution (API + tests)
+ ├─ MywebAPI/                → de API
+ ├─ MywebAPI.Tests/          → de xUnit-tests
+ └─ frontend/                → de React-app (Vite)
+     ├─ vite.config.js       → proxy: /api → http://localhost:5229
+     └─ src/
+         ├─ api/             → alle fetch-aanroepen (client.js, projects.js, blogposts.js, auth.js)
+         ├─ auth/            → AuthContext: wie is ingelogd en met welke rol
+         ├─ components/      → ProjectForm, BlogpostForm
+         └─ pages/           → Who Am I, projecten, blog, inloggen, registreren
 ```
 
 ## Wat heb je nodig?
 
 - .NET 10 SDK
-- SQL Server Express (`localhost\SQLEXPRESS`), ik log in met mijn Windows-account
+- SQL Server Express (`localhost\SQLEXPRESS`), inloggen met Windows-account
 - EF Core tools: `dotnet tool install -g dotnet-ef`
+- Node.js **22.12 of nieuwer** (met npm)
 
-## 1. Database en migraties
+## 1. Database maken
 
-De connectionstring staat in `MywebAPI/appsettings.json`. Er staat geen wachtwoord in, want ik gebruik Windows-login.
+De connectionstring staat in `MywebAPI/appsettings.json` (zonder wachtwoord, want Windows-login).
 
 ```powershell
 dotnet ef database update --project .\MywebAPI
 ```
 
-Dit maakt alles aan:
-- `InitialCreate` → de tabellen `Projects` en `Blogposts`
-- `AddIdentity` → de Identity-tabellen (`AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, …)
-- `SeedRoles` → de drie rollen **Gast**, **Editor** en **Admin**
+Dit maakt de tabellen `Projects` en `Blogposts`, de Identity-tabellen en de rollen **Gast**, **Editor** en **Admin**.
 
-## 2. API starten
+## 2. Testgebruikers Editor en Admin (alleen lokaal)
 
-```powershell
-dotnet run --project .\MywebAPI
-```
-
-Swagger staat dan op: http://localhost:5229/swagger
-
-## 3. Gebruikers en rollen
-
-| Rol | Wat mag je | Hoe krijg je de rol |
-|---|---|---|
-| niet ingelogd | alle GET-routes | – |
-| Gast | alle GET-routes | automatisch bij registreren |
-| Editor | GET + POST / PUT / DELETE | lokaal toekennen (zie hieronder) |
-| Admin | GET + POST / PUT / DELETE | lokaal toekennen (zie hieronder) |
-
-### Een gewone gebruiker (Gast)
-
-1. `POST /api/auth/register` met `{ "email": "...", "wachtwoord": "..." }` → je krijgt de rol **Gast**
-2. `POST /api/auth/login` met dezelfde gegevens → de API zet een cookie (`.AspNetCore.Identity.Application`)
-
-Bij registreren krijg je altijd de rol Gast. Je kunt zelf geen andere rol kiezen.
-
-### Editor en Admin (alleen lokaal)
-
-Wachtwoorden horen niet in de repo. Daarom zet ik de gegevens in **user-secrets**. Dat is een bestand op mijn eigen computer, buiten de projectmap. Als de API in Development start, maakt `GebruikerSeeder` de Editor en Admin aan en geeft hij ze hun rol.
+Wachtwoorden staan niet in de repo, maar in **user-secrets** op mijn eigen computer. Bij het starten in Development maakt `GebruikerSeeder` de Editor en Admin aan.
 
 ```powershell
 dotnet user-secrets set "SeedUsers:Editor:Email" "editor@portfolio.local" --project .\MywebAPI
 dotnet user-secrets set "SeedUsers:Editor:Wachtwoord" "<eigen wachtwoord>" --project .\MywebAPI
 dotnet user-secrets set "SeedUsers:Admin:Email" "admin@portfolio.local" --project .\MywebAPI
 dotnet user-secrets set "SeedUsers:Admin:Wachtwoord" "<eigen wachtwoord>" --project .\MywebAPI
+```
+
+Wachtwoordregels: minimaal 6 tekens, met een hoofdletter, een kleine letter, een cijfer en een speciaal teken.
+Een **Gast** maak je gewoon via de pagina **Registreren** in de React-app.
+
+> Na een rolwijziging moet je opnieuw inloggen, want de rollen zitten in het cookie.
+
+## 3. Starten (twee terminals)
+
+**Terminal 1 – API** (in de hoofdmap):
+```powershell
 dotnet run --project .\MywebAPI
 ```
+De API draait op http://localhost:5229 (Swagger: http://localhost:5229/swagger).
 
-Het wachtwoord moet minimaal 6 tekens hebben, met een hoofdletter, een kleine letter, een cijfer en een speciaal teken.
-
-**Of via SSMS:** een bestaande gebruiker een rol geven:
-```sql
-INSERT INTO AspNetUserRoles (UserId, RoleId)
-SELECT Id, 'rol-editor' FROM AspNetUsers WHERE Email = 'iemand@voorbeeld.nl';
+**Terminal 2 – React:**
+```powershell
+cd frontend
+npm install
+npm run dev
 ```
-Voor Admin gebruik je `'rol-admin'`.
+Open **http://localhost:5173**.
 
-> **Let op:** na een rolwijziging moet je opnieuw inloggen. De rollen zitten in het cookie, en het oude cookie heeft nog de oude rol.
+## 4. Hoe werken React, API en database samen?
 
-## 4. Wie mag wat?
+1. De browser praat alleen met Vite op **localhost:5173**.
+2. React roept `/api/...` aan via de functies in `frontend/src/api/`. Alle aanroepen gaan door `client.js`, dat `credentials: "include"` meestuurt, zodat het cookie meegaat.
+3. De **Vite-proxy** (`vite.config.js`) stuurt alles wat met `/api` begint door naar de API op **localhost:5229**. Voor de browser is dat één origin, dus CORS is lokaal niet nodig.
+4. In de API leest `UseAuthentication()` het Identity-cookie en weet zo wie de gebruiker is. `UseAuthorization()` controleert met de policy `KanSchrijven` of die gebruiker Editor of Admin is.
+5. De controller roept de service aan. Die leest of schrijft via Entity Framework Core in SQL Server.
 
-- Alle GET-routes zijn publiek (`[AllowAnonymous]`).
-- POST, PUT en DELETE hebben de policy **`KanSchrijven`** nodig. Die is: rol **Editor of Admin**.
-- Niet ingelogd → **401**. Wel ingelogd maar geen Editor of Admin → **403**.
+**Inloggen:** `POST /api/auth/login` zet een **HttpOnly-cookie**. JavaScript kan dat cookie niet lezen. Daarom vraagt React bij het laden (ook na F5) `GET /api/auth/me` op: wie ben ik en welke rollen heb ik? Een 401 betekent "niet ingelogd".
 
-## 5. Tests
+**Beveiliging:** React verbergt de beheerknoppen voor bezoekers en Gasten, maar dat is alleen gemak. De **API controleert zelf** elke schrijfactie: niet ingelogd geeft **401**, ingelogd zonder Editor/Admin geeft **403**. React legt die codes in gewone taal uit.
+Er staan geen wachtwoorden of sleutels in de frontendcode en er wordt niets in localStorage of sessionStorage bewaard.
+
+## 5. Cookie en CSRF: wat moet er gebeuren vóór een deployment?
+
+Hoe het nu (lokaal) is:
+- Het cookie is **HttpOnly**, dus JavaScript kan het niet lezen.
+- `SameSite` staat op de standaardwaarde (**Lax**) en `SecurePolicy` op de standaard (**SameAsRequest**). Lokaal draait alles via http, dus het cookie is niet als *Secure* gemarkeerd.
+- De Vite-proxy bestaat alleen tijdens `npm run dev`.
+
+Wat er vóór een echte deployment moet veranderen:
+- **Alles via HTTPS**, en in `ConfigureApplicationCookie` het cookie altijd *Secure* maken: `options.Cookie.SecurePolicy = CookieSecurePolicy.Always`.
+- Frontend en API het liefst op **hetzelfde domein** zetten, bijvoorbeeld de `dist/`-map van `npm run build` laten serveren door de API of een reverse proxy. Dan kan `SameSite=Strict` of `Lax` blijven en is CORS niet nodig.
+- Staan frontend en API op **verschillende domeinen**? Dan heb je CORS nodig met **alleen het eigen frontend-domein** en `AllowCredentials()`, nooit `AllowAnyOrigin`. Het cookie moet dan `SameSite=None` + `Secure` zijn. Daardoor wordt **CSRF** een echt risico, dus dan is een **antiforgery-token** nodig (ASP.NET Core `IAntiforgery`, token in een header bij elke POST/PUT/DELETE), of een controle op de `Origin`-header.
+- Testgebruikers via user-secrets zijn alleen voor lokaal. In productie komen geheimen uit de configuratie van de hosting (bijvoorbeeld environment variables).
+
+## 6. Tests en build
 
 ```powershell
 dotnet test
+cd frontend
+npm run build
 ```
 
-De tests staan in `MywebAPI.Tests` en gebruiken elk een **eigen InMemory-database**. Mijn echte SQL Server-database wordt dus nooit aangeraakt.
-
-| Bestand | Wat wordt getest |
-|---|---|
-| `ProjectControllerTests` / `BlogpostsControllerTests` | alle 10 CRUD-routes: antwoord + wat er in de database gebeurt, ook bij een onbekend id |
-| `ValidatieTests` | ongeldige invoer (lege titel, te lange titel, foute URL, fout e-mailadres, …) |
-| `AutorisatieTests` | of POST/PUT/DELETE de policy hebben en GET publiek is, en of de policy Editor/Admin toelaat en Gast/niet ingelogd weigert |
-| `AuthControllerTests` | registreren (altijd Gast), zwak wachtwoord, dubbel e-mailadres, login met cookie, fout wachtwoord, uitloggen |
-
-### Coverage
-
-```powershell
-dotnet test --settings coverage.runsettings --collect:"XPlat Code Coverage"
-reportgenerator -reports:"MywebAPI.Tests/TestResults/*/coverage.cobertura.xml" -targetdir:"coverage-report" -reporttypes:"Html;TextSummary"
+Uitvoer `dotnet test`:
+```
+(plak hier je uitvoer)
 ```
 
-ReportGenerator installeer je één keer met `dotnet tool install -g dotnet-reportgenerator-globaltool`.
+Uitvoer `npm run build`:
+```
+(plak hier je uitvoer)
+```
 
 ## Endpoints
 
@@ -127,6 +125,7 @@ ReportGenerator installeer je één keer met `dotnet tool install -g dotnet-repo
 |---|---|---|---|---|
 | POST | /api/auth/register | iedereen | 201 | 400 |
 | POST | /api/auth/login | iedereen | 200 + cookie | 401 |
+| GET | /api/auth/me | ingelogd (elke rol) | 200 | 401 |
 | POST | /api/auth/logout | iedereen | 204 | – |
 | GET | /api/projects | iedereen | 200 | – |
 | GET | /api/projects/{id} | iedereen | 200 | 404 |
@@ -138,3 +137,13 @@ ReportGenerator installeer je één keer met `dotnet tool install -g dotnet-repo
 | POST | /api/blogposts | Editor, Admin | 201 | 400, 401, 403 |
 | PUT | /api/blogposts/{id} | Editor, Admin | 204 | 400, 401, 403, 404 |
 | DELETE | /api/blogposts/{id} | Editor, Admin | 204 | 401, 403, 404 |
+
+## React-routes
+
+| URL | Pagina |
+|---|---|
+| `/` | Who Am I |
+| `/projecten` en `/projecten/:projectId` | projectenlijst en detail (+ beheer voor Editor/Admin) |
+| `/blog` en `/blog/:blogpostId` | bloglijst en detail (+ beheer voor Editor/Admin) |
+| `/inloggen`, `/registreren` | aanmelden |
+| alles anders | "Pagina niet gevonden" |
