@@ -55,7 +55,7 @@ function Layout() {
       </main>
 
       <footer className="site-footer">
-        <p>&copy; 2026 Mohamad Mesto. Gebouwd met React en ASP.NET Core. Versie 1</p>
+        <p>&copy; 2026 Mohamad Mesto. Gebouwd met React en ASP.NET Core. Versie 2</p>
       </footer>
     </>
   );
